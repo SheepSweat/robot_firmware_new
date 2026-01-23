@@ -10,7 +10,7 @@
 #ifndef BSP_INC_BOARD_SETTINGS_H_
 #define BSP_INC_BOARD_SETTINGS_H_
 
-#define REMOTE_UART 	huart1
+#define REMOTE_UART 	huart1	//dev c uart 2
 #define HDMA_REMOTE_RX 	hdma_usart1_rx
 
 #define SBC_UART		huart3

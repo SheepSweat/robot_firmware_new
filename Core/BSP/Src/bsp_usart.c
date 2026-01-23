@@ -8,6 +8,8 @@
 #include <stdbool.h>
 #include "board_lib.h"
 #include "master_task.h"
+#include "bsp_usart.h"
+#include "arm_control_task.h"
 
 /* From other tasks (extern) */
 extern queue_t *ref_UART_queue;
@@ -23,14 +25,7 @@ extern uint8_t remote_raw_data[REMOTE_DATA_SIZE];
  */
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
-    if (huart == &REMOTE_UART)
-    {
-    	remote_ISR();  // REMOTE UART ISR handler
 
-    }
-//    else if (huart == &REFEREE_UART) {
-//    	referee_ISR(); // REFEREE UART ISR handler
-//    }
 }
 
 ///**
@@ -53,6 +48,32 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t size) {
 	    vTaskNotifyGiveFromISR(referee_processing_task_handle,
 	                           &xHigherPriorityTaskWoken);
 	    portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+	}
+
+	else if (huart == &REMOTE_UART) {
+		uint8_t header = remote_raw_data[0];
+		if (header == REMOTE_HEADER) {
+			remote_ISR();
+
+		} else if (header == VTM_CHAIN_HEADER) {
+			process_custom_controller_data();
+		}
+
+	}
+}
+
+void process_custom_controller_data() {
+	uint16_t data_length = remote_raw_data[CC_DATA_LENGTH_OFFSET] | remote_raw_data[CC_DATA_LENGTH_OFFSET + 1];
+	uint16_t cmd_id = remote_raw_data[CC_CMD_ID_OFFSET] | remote_raw_data[CC_CMD_ID_OFFSET + 1];
+	size_t type_length = sizeof(float);
+
+	if (cmd_id == CC_CMD_ID && data_length == CUSTOM_CONTROLLER_PKG_SIZE) {
+		for (int i = 0; i < DAMIAO_JOINT_SIZE; i++){
+			float* angle = (float*) &remote_raw_data[CC_DATA_OFFSET + type_length * i];
+			joints[i].target_angle = map_motor_pos(*angle,
+    				custom_controller_offset[i][0], custom_controller_offset[i][1],
+    				joint_offset[i][0], joint_offset[i][1], joint_reverse[i]);
+		}
 	}
 }
 

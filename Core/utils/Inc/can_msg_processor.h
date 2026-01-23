@@ -15,6 +15,8 @@ extern "C" {
 #define DEV_C_TOP_TO_BOT_ID 	0x100
 #define DEV_C_BOT_TO_TOP_ID 	0x101
 
+#define DEV_C_TOP_GRIPPER_ID	0x200
+
 void can_ISR(CAN_HandleTypeDef *hcan);
 
 #ifdef __cplusplus

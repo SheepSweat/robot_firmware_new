@@ -14,13 +14,14 @@
 
 #define REMOTE_DATA_SIZE 21
 
+
 /* Size in bytes of data sent from remote */
 
 /* Pointer to the received raw data from the remote */
 void remote_ISR();
 HAL_StatusTypeDef remote_uart_start();
 
-typedef __packed struct
+typedef struct __packed
 {
     uint8_t sof_1;		//0xA9
     uint8_t sof_2;		//0x53

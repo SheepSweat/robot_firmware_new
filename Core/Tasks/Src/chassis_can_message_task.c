@@ -11,6 +11,7 @@
 #include "gimbal_control_task.h"
 #include "control_input_task.h"
 #include "can_msg_processor.h"
+#include "arm_control_task.h"
 
 /* Private define ------------------------------------------------------------*/
 #define CAN_TX_PERIOD_MS 5 // CAN transmission period
@@ -36,7 +37,8 @@ void level_config(float *lvl_max_speed, float *lvl_max_accel, float *lvl_max_spi
 float rpm_ramp(float target_value, float current_value, float *lvl_max_accel);
 int16_t pack_value(float x);
 
-void chassis_can_message_task(void *argument) {
+void chassis_can_message_task(void *argument)
+{
     CAN_TxHeaderTypeDef tx_header;
     uint32_t tx_mailbox;
     uint8_t tx_buffer[8];
@@ -48,7 +50,7 @@ void chassis_can_message_task(void *argument) {
     tx_header.DLC = 8;
     tx_header.TransmitGlobalTime = DISABLE;
 
-    //Speed and acceleration control variables
+    // Speed and acceleration control variables
     float limit_forward;
     float limit_horizontal;
     float limit_yaw;
@@ -56,84 +58,97 @@ void chassis_can_message_task(void *argument) {
     float act_horizontal = 0.0f;
     float act_yaw = 0.0f;
 
-    // Initialize the xLastWakeTime variable with the current time
+    // Alternation flag: 0 -> TOP_TO_BOT, 1 -> TOP_GRIPPER
+    uint8_t send_gripper_next = 0;
+
     xLastWakeTime = xTaskGetTickCount();
 
-    while(1) {
+    while (1)
+    {
 
-    	float rel_angle = yaw_motor.angle_data.adj_ang;
+        // ===== Build frame based on which message we're sending this cycle =====
+        memset(tx_buffer, 0, sizeof(tx_buffer));
 
-    	// Setting translational and rotational speed and acceleration base on robot level
-    	level_config(&lvl_max_speed, &lvl_max_accel, &lvl_max_spin);
+        if (!send_gripper_next)
+        {
+            float rel_angle = yaw_motor.angle_data.adj_ang;
 
-    	float speed_limit = lvl_max_speed;
-    	float spin_limit = lvl_max_spin;
+            // Setting translational and rotational speed and acceleration based on robot level
+            level_config(&lvl_max_speed, &lvl_max_accel, &lvl_max_spin);
 
-    	// Increase speed when spinspin mode is deactivated
-    	if (chassis_ctrl_data.g_spinspin_mode == 0) {
-    		speed_limit += CHASSIS_SPEED_BOOST;
-    	}
+            float speed_limit = lvl_max_speed;
+            float spin_limit  = lvl_max_spin;
 
-    	// Clamp the values between -limit to limit
-    	limit_forward = fmaxf(-speed_limit,
-    			fminf(chassis_ctrl_data.forward, speed_limit));
-    	limit_horizontal = fmaxf(-speed_limit,
-    			fminf(chassis_ctrl_data.horizontal, speed_limit));
-    	limit_yaw = fmaxf(-spin_limit,
-    			fminf(chassis_ctrl_data.yaw, spin_limit));
+            // Increase speed when spinspin mode is deactivated
+            if (chassis_ctrl_data.g_spinspin_mode == 0) {
+                speed_limit += CHASSIS_SPEED_BOOST;
+            }
 
-    	// Smooths speed changes over time using acceleration constraints
-    	act_forward = rpm_ramp(limit_forward, act_forward, &lvl_max_accel);
-    	act_horizontal = rpm_ramp(limit_horizontal, act_horizontal, &lvl_max_accel);
-    	act_yaw = rpm_ramp(limit_yaw, act_yaw, &spin_accel);
+            // Clamp the values between -limit to limit
+            limit_forward    = fmaxf(-speed_limit, fminf(chassis_ctrl_data.forward,    speed_limit));
+            limit_horizontal = fmaxf(-speed_limit, fminf(chassis_ctrl_data.horizontal, speed_limit));
+            limit_yaw        = fmaxf(-spin_limit,  fminf(chassis_ctrl_data.yaw,        spin_limit));
 
-    	// translation and rotation speed of chassis for chassis yaw angle relative to gimbal
-    	rel_forward = (act_forward * cos(rel_angle))
-    			- (act_horizontal * sin(rel_angle));
-    	rel_horizontal = (act_forward * sin(rel_angle))
-    			+ (act_horizontal * cos(rel_angle));
-    	rel_yaw = act_yaw;
+            // Smooth speed changes using acceleration constraints
+            act_forward    = rpm_ramp(limit_forward,    act_forward,    &lvl_max_accel);
+            act_horizontal = rpm_ramp(limit_horizontal, act_horizontal, &lvl_max_accel);
+            act_yaw        = rpm_ramp(limit_yaw,        act_yaw,        &spin_accel);
 
-    	// convert from float to int16_t
-    	int16_t send_forward = pack_value(rel_forward);
-    	int16_t send_horizontal = pack_value(rel_horizontal);
-    	int16_t send_yaw = pack_value(rel_yaw);
+            // translation and rotation speed for chassis yaw angle relative to gimbal
+            rel_forward    = (act_forward * cos(rel_angle)) - (act_horizontal * sin(rel_angle));
+            rel_horizontal = (act_forward * sin(rel_angle)) + (act_horizontal * cos(rel_angle));
+            rel_yaw        = act_yaw;
 
-    	// pack enable_supercap_module and
-    	uint8_t last_byte = 0;
-    	/* Bit 7 = supercap */
-    	if (supercap.supercap_enabled) {
-    	    last_byte |= (1 << 7);  // set MSB
-    	}
-    	/* Bits 6-0 = power limit (mask to 7 bits just in case) */
-    	last_byte |= (ref_robot_data.chassis_power_limit & 0x7F);
+            // convert from float to int16_t
+            int16_t send_forward    = pack_value(rel_forward);
+            int16_t send_horizontal = pack_value(rel_horizontal);
+            int16_t send_yaw        = pack_value(rel_yaw);
 
-    	// ===== Send CHASSIS_DATA_1 ===== //
-        memset(tx_buffer, 0, 8);
+            // ===== TOP -> BOT message (keep exactly same as your original) =====
+            tx_buffer[0] = (uint8_t)(send_forward & 0xFF);
+            tx_buffer[1] = (uint8_t)(send_forward >> 8);
+            tx_buffer[2] = (uint8_t)(send_horizontal & 0xFF);
+            tx_buffer[3] = (uint8_t)(send_horizontal >> 8);
+            tx_buffer[4] = (uint8_t)(send_yaw & 0xFF);
+            tx_buffer[5] = (uint8_t)(send_yaw >> 8);
+            tx_buffer[6] = chassis_ctrl_data.enabled;           // set explicitly
+            tx_buffer[7] = ref_robot_data.chassis_power_limit;  // set explicitly
 
-        tx_buffer[0] = send_forward & 0xFF;
-        tx_buffer[1] = send_forward >> 8;
-        tx_buffer[2] = send_horizontal & 0xFF;
-        tx_buffer[3] = send_horizontal >> 8;
-        tx_buffer[4] = send_yaw & 0xFF;
-        tx_buffer[5] = send_yaw >> 8;
-        tx_buffer[6] = chassis_ctrl_data.enabled;           // set explicitly
-        tx_buffer[7] = ref_robot_data.chassis_power_limit;  // set explicitly
-        tx_header.StdId = DEV_C_TOP_TO_BOT_ID;
+            tx_header.StdId = DEV_C_TOP_TO_BOT_ID;
+        }
+        else
+        {
+        	uint8_t* j6_ptr = (uint8_t*) &joints[5].target_angle;
+        	tx_buffer[0] = *j6_ptr;
+        	tx_buffer[1] = *(j6_ptr+1);
+			tx_buffer[2] = *(j6_ptr+2);
+			tx_buffer[3] = *(j6_ptr+3);
 
-        // Wait for a free mailbox and send
-        while(HAL_CAN_GetTxMailboxesFreeLevel(&hcan1) == 0) {
-            vTaskDelay(1);  // Wait 1ms if all mailboxes are full
+			uint8_t* j7_ptr = (uint8_t*) &joints[6].target_angle;
+			tx_buffer[4] = *j7_ptr;
+			tx_buffer[5] = *(j7_ptr+1);
+			tx_buffer[6] = *(j7_ptr+2);
+			tx_buffer[7] = *(j7_ptr+3);
+
+            tx_header.StdId = DEV_C_TOP_GRIPPER_ID;
         }
 
-        if(HAL_CAN_AddTxMessage(&hcan1, &tx_header, tx_buffer, &tx_mailbox) != HAL_OK) {
-            // Handle error if needed
+        // Toggle for next cycle
+        send_gripper_next ^= 1U;
+
+        // Wait for a free mailbox and send
+        while (HAL_CAN_GetTxMailboxesFreeLevel(&hcan1) == 0) {
+            vTaskDelay(1);
+        }
+
+        if (HAL_CAN_AddTxMessage(&hcan1, &tx_header, tx_buffer, &tx_mailbox) != HAL_OK) {
             Error_Handler();
         }
 
         vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(CAN_TX_PERIOD_MS));
     }
 }
+
 
 int16_t pack_value(float x) {
     return (int16_t)lroundf(x * SCALE);

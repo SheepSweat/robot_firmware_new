@@ -8,8 +8,9 @@
 /* Private includes ----------------------------------------------------------*/
 #include "board_lib.h"
 #include "master_task.h"
-#include "gimbal_control_task.h"
-#include "launcher_control_task.h"
+//#include "gimbal_control_task.h"
+//#include "launcher_control_task.h"
+#include "arm_control_task.h"
 #include "chassis_can_message_task.h"
 #include "referee_processing_task.h"
 #include "control_input_task.h"
@@ -37,10 +38,10 @@ void master_task(void *argument) {
 
 	g_buzzing_task_msg = xQueueCreate(48, sizeof(uint8_t));
 
-	gimbal_ctrl_data.yaw_semaphore = xSemaphoreCreateBinary();
-	xSemaphoreGive(gimbal_ctrl_data.yaw_semaphore);
-	gimbal_ctrl_data.pitch_semaphore = xSemaphoreCreateBinary();
-	xSemaphoreGive(gimbal_ctrl_data.pitch_semaphore);
+//	gimbal_ctrl_data.yaw_semaphore = xSemaphoreCreateBinary();
+//	xSemaphoreGive(gimbal_ctrl_data.yaw_semaphore);
+//	gimbal_ctrl_data.pitch_semaphore = xSemaphoreCreateBinary();
+//	xSemaphoreGive(gimbal_ctrl_data.pitch_semaphore);
 
 	/* add threads, ... */
 	//todo: adjust priorities
@@ -58,27 +59,23 @@ void master_task(void *argument) {
 	configMINIMAL_STACK_SIZE, (void*) 1, (UBaseType_t) 4,
 			&control_input_task_handle);
 
-	xTaskCreate(referee_processing_task, "referee_task", 512, (void*) 1,
-			(UBaseType_t) 2, &referee_processing_task_handle);
-
 	xTaskCreate(buzzing_task, "buzzer_task",
 	configMINIMAL_STACK_SIZE, (void*) 1, (UBaseType_t) 1, NULL);
 
-	xTaskCreate(new_hud_task, "new_hud_task", 512, (void*) 3, (UBaseType_t) 5, NULL);
+//	xTaskCreate(referee_processing_task, "referee_task", 512, (void*) 1,
+//			(UBaseType_t) 2, &referee_processing_task_handle);
+
+//	xTaskCreate(new_hud_task, "new_hud_task", 512, (void*) 3, (UBaseType_t) 5, NULL);
 
 	xTaskCreate(error_handler_task, "error_handler_task",
 	configMINIMAL_STACK_SIZE, (void*) 1, (UBaseType_t) 9, NULL);
 
-    xTaskCreate(UsbParserTask, "UsbParser", 512, NULL, 12, NULL);
 
-	xTaskCreate(chassis_can_message_task, "chassis_task",
-	configMINIMAL_STACK_SIZE, (void*) 1, (UBaseType_t) 4, NULL);
+//	xTaskCreate(chassis_can_message_task, "chassis_task",
+//	configMINIMAL_STACK_SIZE, (void*) 1, (UBaseType_t) 4, NULL);
 
-	xTaskCreate(launcher_control_task, "launcher_task",
-	configMINIMAL_STACK_SIZE, (void*) 1, (UBaseType_t) 4, NULL);
-
-	xTaskCreate(gimbal_control_task, "gimbal_task",
-	configMINIMAL_STACK_SIZE, (void*) 1, (UBaseType_t) 7, NULL);
+    xTaskCreate(arm_control_task, "arm_task",
+    configMINIMAL_STACK_SIZE, (void*) 1, (UBaseType_t) 7, NULL);
 
 
 //	vTaskDelete(master_task_handle);
