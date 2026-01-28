@@ -9,6 +9,9 @@
 #define LIBRARIES_ROCO_SRC_STMUSBDRIVER_H_
 
 #include "Build/Build.h"
+
+#ifdef BUILD_WITH_STMUSB
+
 #include "BRoCo/IODriver.h"
 #include "BRoCo/Thread.h"
 
@@ -63,5 +66,7 @@ void STMUSBDriver_writeToBuffer(uint8_t* buffer, uint32_t length);
 #ifdef __cplusplus
 }
 #endif
+
+#endif /* BUILD_WITH_STMUSB */
 
 #endif /* LIBRARIES_ROCO_SRC_STMUSBDRIVER_H_ */

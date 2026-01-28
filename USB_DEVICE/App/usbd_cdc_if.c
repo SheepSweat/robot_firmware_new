@@ -13,6 +13,7 @@
 
 /* USER CODE BEGIN INCLUDE */
 #include "usb_task.h"   // For usb_ring_buffer_write()
+#include "BRoCo/STMUSBDriver.h"
 /* USER CODE END INCLUDE */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -172,7 +173,8 @@ static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
   /* Forward all received data directly to the ring buffer in usb_task.c */
   if (*Len > 0)
   {
-    usb_ring_buffer_write(Buf, *Len);
+    // usb_ring_buffer_write(Buf, *Len);
+    STMUSBDriver_writeToBuffer(Buf, *Len);
   }
 
   /* Re-arm the USB endpoint to receive the next packet */
