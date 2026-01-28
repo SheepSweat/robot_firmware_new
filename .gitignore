@@ -65,8 +65,6 @@
 
 .metadata/**
 
-
-
 #excludes all compilation files
 Debug/
 #exclude any ide setings
@@ -77,3 +75,5 @@ __pycache__/
 **/__pycache__/
 
 micro_ros_stm32cubemx_utils
+
+.gemini
